@@ -1,3 +1,5 @@
+import { category } from "./details.mjs";
+import { preview } from "./preview.mjs";
 import { recoveryDesk } from "./recovery.mjs";
 import { createFeed } from "./feed.mjs";
 import { registerMonitor } from "./monitor.mjs";
@@ -65,8 +67,10 @@ function createDrawer(api, container, session, t, recovery) {
   body.append(el("p", "muted", t("loading")));
   dialog.append(head, body, foot);
   container.append(dialog);
-  const read = reader(session.id);
-  let onlyIssues = false;
+  let read,
+    previews,
+    filterBy = "every";
+  const expanded = new Set();
   let snapshot,
     updated,
     poll,
@@ -132,7 +136,10 @@ function createDrawer(api, container, session, t, recovery) {
   }
   function eventText(row) {
     return [
-      t(row.kind),
+      t(row.native ?? row.kind) +
+        (row.instruction ? " #" + row.instruction : "") +
+        (row.count ? " (" + row.count + ")" : ""),
+      row.initial && t("initial"),
       row.tool && t(row.tool) + (row.number ? " #" + row.number : ""),
     ]
       .filter(Boolean)
@@ -167,7 +174,9 @@ function createDrawer(api, container, session, t, recovery) {
         : []),
       hint() ? t(hint()) : "",
       t("timeline") + " · " + t("localTime") + " · " + t("order"),
-      ...d.rows.map((row) => clock(row.at) + "  " + eventText(row)),
+      ...d.rows
+        .filter((row) => !row.native)
+        .map((row) => clock(row.at) + "  " + eventText(row)),
     ]
       .filter(Boolean)
       .join("\n");
@@ -194,6 +203,22 @@ function createDrawer(api, container, session, t, recovery) {
   function paint() {
     const d = snapshot;
     const scroll = body.scrollTop;
+    const focused = document.activeElement;
+    const seq = focused?.closest(".ad-event")?.dataset.seq;
+    const group = focused?.dataset.group;
+    const anchor =
+      scroll &&
+      body.querySelector(".ad-list")?.getBoundingClientRect().top <
+        body.getBoundingClientRect().top
+        ? Array.from(body.querySelectorAll(".ad-event")).find(
+            (n) =>
+              n.getBoundingClientRect().bottom >
+              body.getBoundingClientRect().top,
+          )
+        : null;
+    const top = anchor?.getBoundingClientRect().top;
+    previews?.abort();
+    previews = new AbortController();
     const status = el("section", "summary");
     status.append(
       el(
@@ -234,11 +259,12 @@ function createDrawer(api, container, session, t, recovery) {
       const totals = el("div", "totals");
       totals.append(el("span", "count", t("calls") + " " + d.calls));
       if (d.errors) {
+        const onlyIssues = filterBy === "errors";
         const filter = button(
           "filter",
           onlyIssues ? t("all") : t("errors") + " " + d.errors,
           () => {
-            onlyIssues = !onlyIssues;
+            filterBy = onlyIssues ? "every" : "errors";
             limit = 40;
             paint();
             body.querySelector(".ad-filter")?.focus({ preventScroll: true });
@@ -258,12 +284,81 @@ function createDrawer(api, container, session, t, recovery) {
       body.append(header);
       if (d.rows.some((r, i) => r.at && r.at === d.rows[i + 1]?.at))
         body.append(el("p", "note", t("noClock")));
+      const categories = el("div", "categories");
+      categories.setAttribute("role", "group");
+      categories.setAttribute("aria-label", t("timeline"));
+      function select(key) {
+        filterBy = key;
+        limit = 40;
+        paint();
+      }
+      for (const key of [
+        "every",
+        "system",
+        "input",
+        "calls",
+        "output",
+        "activity",
+      ]) {
+        if (
+          key !== "every" &&
+          key !== "system" &&
+          !d.rows.some((r) => category(r) === key)
+        )
+          continue;
+        const chip = button("category", t(key), () => select(key));
+        chip.dataset.group = key;
+        chip.setAttribute("aria-pressed", String(filterBy === key));
+        categories.append(chip);
+      }
+      body.append(categories);
       const list = el("ol", "list");
-      const rows = onlyIssues
-        ? d.rows.filter((r) => r.kind === "toolError" || r.kind === "unsettled")
-        : d.rows;
+      const rows = d.rows.filter(
+        (row) =>
+          filterBy === "every" ||
+          (filterBy === "errors"
+            ? ["toolError", "unsettled"].includes(row.kind)
+            : category(row) === filterBy),
+      );
+      if (filterBy === "system") {
+        const note = {
+          unmatched: "nativeUnmatched",
+          unavailable: "nativeUnavailable",
+          partial: "nativePartial",
+        }[d.contextStatus];
+        const hints = [
+          note && t(note),
+          !rows.length && !note && t("nativeEmpty"),
+          t(d.contextStatus === "ok" ? "nativeSource" : "serverHidden"),
+        ];
+        body.append(el("p", "note", hints.filter(Boolean).join(" ")));
+      }
+      const available = rows.filter((r) => d.details.has(r.seq));
+      function toggleAll(open) {
+        for (const row of available) {
+          if (open) expanded.add(row.seq);
+          else expanded.delete(row.seq);
+        }
+        if (open) limit = Math.max(limit, rows.length);
+        paint();
+      }
+      const expand = button("toggle", t("expand"), () => toggleAll(true));
+      const collapse = button("toggle", t("collapse"), () => toggleAll(false));
+      function updateToggle() {
+        expand.disabled = available.every((r) => expanded.has(r.seq));
+        collapse.disabled = !available.some((r) => expanded.has(r.seq));
+      }
+      if (available.length) {
+        updateToggle();
+        header.append(expand, collapse);
+      }
+      // Keep expanded rows reachable across filters and incoming events.
+      const lastOpen = rows.findLastIndex((r) => expanded.has(r.seq));
+      limit = Math.max(limit, lastOpen + 1);
       for (const row of rows.slice(0, limit)) {
         const item = el("li", "event");
+        item.dataset.group = category(row);
+        item.dataset.seq = row.seq;
         if (
           warnings.includes(row.kind) ||
           ["toolError", "unsettled"].includes(row.kind)
@@ -271,7 +366,25 @@ function createDrawer(api, container, session, t, recovery) {
           item.dataset.issue = "true";
         const time = el("time", null, clock(row.at));
         if (row.at) time.title = new Date(row.at).toLocaleString();
-        item.append(time, el("span", null, eventText(row)));
+        const canOpen = d.details.has(row.seq);
+        const line = canOpen
+          ? button("line", null, () => {
+              if (expanded.has(row.seq)) expanded.delete(row.seq);
+              else expanded.add(row.seq);
+              updateRow();
+              updateToggle();
+            })
+          : el("div", "line");
+        line.append(time, el("i", "dot"), el("span", null, eventText(row)));
+        item.append(line);
+        function updateRow() {
+          const open = expanded.has(row.seq);
+          line.setAttribute("aria-expanded", String(open));
+          if (open)
+            item.append(preview(row, d, session.id, previews.signal, t));
+          else item.querySelector(".ad-detail")?.remove();
+        }
+        if (canOpen) updateRow();
         list.append(item);
       }
       body.append(list);
@@ -284,6 +397,18 @@ function createDrawer(api, container, session, t, recovery) {
         );
     }
     body.scrollTop = scroll;
+    if (anchor) {
+      const next = body.querySelector(`[data-seq="${anchor.dataset.seq}"]`);
+      if (next) body.scrollTop += next.getBoundingClientRect().top - top;
+    }
+    const target = seq
+      ? body.querySelector(`[data-seq="${seq}"] button`)
+      : group && focused?.classList.contains("ad-category")
+        ? body.querySelector(`.ad-category[data-group="${group}"]`)
+        : focused?.classList.contains("ad-toggle")
+          ? body.querySelector(".ad-toggle:enabled")
+          : null;
+    target?.focus({ preventScroll: true });
     copy.disabled = false;
     restore.disabled = !d.rows.length && !recovery.has(session.id);
     checked.textContent = t("checked") + " " + clock(updated);
@@ -315,15 +440,33 @@ function createDrawer(api, container, session, t, recovery) {
         running !== api.session.getActive()?.running
       )
         return;
-      if (snapshot?.start !== data.start || !data.errors) onlyIssues = false;
-      if (snapshot?.start !== data.start) {
+      if (
+        !snapshot ||
+        snapshot.turn !== data.turn ||
+        snapshot.start !== data.start
+      ) {
+        expanded.clear();
+        filterBy = "every";
         limit = 40;
         body.scrollTop = 0;
       }
+      if (
+        filterBy === "errors"
+          ? !data.errors
+          : filterBy !== "system" &&
+            !data.rows.some((r) => category(r) === filterBy)
+      )
+        filterBy = "every";
       const changed =
         force ||
         stale ||
         data.rows !== snapshot?.rows ||
+        data.contextStatus !== snapshot?.contextStatus ||
+        data.live?.size !== snapshot?.live?.size ||
+        (data.live &&
+          [...data.live].some(
+            ([id, text]) => snapshot?.live?.get(id) !== text,
+          )) ||
         data.state !== snapshot?.state ||
         data.connection !== snapshot?.connection ||
         data.agent !== snapshot?.agent ||
@@ -362,7 +505,11 @@ function createDrawer(api, container, session, t, recovery) {
   }
   function stop() {
     visible = false;
+    previews?.abort();
     controller?.abort();
+    read = snapshot = live = elapsed = notice = undefined;
+    expanded.clear();
+    body.replaceChildren();
     clearInterval(tick);
     clearTimeout(poll);
     clearTimeout(feedback);
@@ -390,6 +537,9 @@ function createDrawer(api, container, session, t, recovery) {
     show() {
       if (visible) return;
       visible = true;
+      read = reader(session.id, false, (method, params) =>
+        api.backend.invoke(method, params),
+      );
       snapshot = null;
       copy.disabled = true;
       checked.textContent = "";
@@ -412,6 +562,15 @@ function createDrawer(api, container, session, t, recovery) {
 
 export function activate(api) {
   let current, mount, surface, drawer, lang, frame, running, dock;
+  let requested;
+  async function openSession(row) {
+    requested = undefined;
+    const previous = api.session.getActive()?.id;
+    await api.navigate.openThread(row.id);
+    if (api.signal.aborted || row.restricted) return;
+    requested = { id: row.id, previous };
+    schedule();
+  }
   const size = new ResizeObserver(schedule);
   function clear() {
     drawer?.dispose();
@@ -426,10 +585,21 @@ export function activate(api) {
     const locale =
       api.locale || document.documentElement.lang || navigator.language;
     const area = document.querySelector('[data-cx-region="conversation"]');
-    if (!active || active.isBlank || !area || /AI\s*勿读/i.test(active.title)) {
+    if (active && /AI\s*勿读/i.test(active.title)) {
+      if (requested?.id === active.id) requested = undefined;
       clear();
       return;
     }
+    if (!active || active.isBlank || !area) {
+      clear();
+      return;
+    }
+    if (
+      requested &&
+      active.id !== requested.id &&
+      active.id !== requested.previous
+    )
+      requested = undefined;
     const t = labels(locale);
     if (
       current !== active.id ||
@@ -447,6 +617,10 @@ export function activate(api) {
     } else if (running !== active.running) {
       running = active.running;
       drawer.changed();
+    }
+    if (requested?.id === active.id && area.getClientRects().length) {
+      requested = undefined;
+      drawer.show();
     }
     // A pending question can replace the composer without removing its DOM.
     const next = area.querySelector('[data-cx-region="composer-dock"]');
@@ -494,7 +668,7 @@ export function activate(api) {
   });
   const recovery = recoveryDesk(api);
   const feed = createFeed(api, recovery);
-  const unregister = registerMonitor(api, feed);
+  const unregister = registerMonitor(api, feed, openSession);
   const off = api.session.onChange(schedule);
   const offLocale = api.onLocaleChange?.(schedule);
   sync();

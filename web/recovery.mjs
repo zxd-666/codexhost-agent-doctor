@@ -1,5 +1,6 @@
 import { labels } from "./labels.mjs";
 import { advice } from "./progress.mjs";
+import { injected } from "./diagnose.mjs";
 import { read } from "./source.mjs";
 
 const words = {
@@ -108,7 +109,11 @@ export function excerpts(records, turn, t) {
     const d = event.data ?? {};
     if (d.turn != null && d.turn !== turn) continue;
     if (event.type === "turn/end") break;
-    if (event.type === "user/message" && Array.isArray(d.content)) {
+    if (
+      event.type === "user/message" &&
+      !injected(d) &&
+      Array.isArray(d.content)
+    ) {
       for (const b of d.content)
         if (b.type === "text" && typeof b.text === "string" && b.text.trim())
           requests.push(b.text.trim());

@@ -92,7 +92,7 @@ const clock = (n) => new Date(n).toTimeString().slice(0, 8);
 const title = { en: words.title[1], "zh-CN": words.title[0] };
 const groups = ["all", "running", "waiting", "issues"];
 
-function layout(root, lang, api, feed) {
+function layout(root, lang, openSession, feed) {
   const zh = lang.toLowerCase().startsWith("zh");
   const common = labels(lang);
   const t = (k) => words[k]?.[zh ? 0 : 1] ?? common(k);
@@ -187,15 +187,15 @@ function layout(root, lang, api, feed) {
     notice.hidden = !key;
     notice.textContent = key ? t(key) : "";
   }
-  async function go(id) {
+  async function go(row) {
     if (opening) return;
     opening = true;
     try {
-      await api.navigate.openThread(id);
+      await openSession(row);
     } catch {
       message("openError");
     } finally {
-      ((opening = false), (health = "starting"));
+      opening = false;
     }
   }
   const timeText = (r, now) =>
@@ -277,7 +277,7 @@ function layout(root, lang, api, feed) {
       parts.append(empty);
     }
     for (const r of matches.slice(0, limit)) {
-      const row = btn("adm-row", "", () => go(r.id));
+      const row = btn("adm-row", "", () => go(r));
       row.dataset.row = r.id;
       const name = create("span", "adm-description");
       const text = create("b", "", r.title || t("untitled"));
@@ -363,7 +363,7 @@ function layout(root, lang, api, feed) {
   };
 }
 
-export function registerMonitor(api, feed) {
+export function registerMonitor(api, feed, openSession) {
   return api.panels.register({
     id: "monitor",
     title,
@@ -381,7 +381,7 @@ export function registerMonitor(api, feed) {
         dispose?.();
         lang = next;
         root.lang = lang;
-        dispose = layout(root, lang, api, feed);
+        dispose = layout(root, lang, openSession, feed);
       }
       const observer = new MutationObserver(sync);
       // Web serves the declared stylesheet and ESM imports, not arbitrary CSS paths.

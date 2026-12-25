@@ -2,7 +2,7 @@
 
 在 CodexHost 里同时跟进多个 Agent，找出等你审批、断线或反复重试的任务。打开执行时间线，核对最后一次工具返回，再决定从哪里继续。
 
-[下载 v0.6.1 安装包](https://github.com/zxd-666/codexhost-agent-doctor/releases/download/v0.6.1/agent-doctor-v0.6.1.zip) · [English](#english) · [反馈问题](https://github.com/zxd-666/codexhost-agent-doctor/issues)
+[下载 v0.8.0 安装包](https://github.com/zxd-666/codexhost-agent-doctor/releases/download/v0.8.0/agent-doctor-v0.8.0.zip) · [English](#english) · [反馈问题](https://github.com/zxd-666/codexhost-agent-doctor/issues)
 
 <img src="assets/monitor.png" width="600" alt="运行监控列出 8 条模拟会话，包含待审批、待回答、断线、定时等待等状态">
 
@@ -16,7 +16,7 @@
 2. 启用后打开侧栏「运行监控」，确认顶部显示「主动提醒已开启」。点「待处理」查看等你审批或回答的任务。没有待办时，打开任意一条已有会话，点输入框下方的脉搏图标查看最近一轮。
 3. 关掉监控面板后仍可收到提醒。只想手动检查时，可在「插件 → 已安装 → 运行诊断」中关闭「主动异常提醒」。
 
-**旧版升级**　先在「已安装」核对版本。CodexHost 0.59.0 导入本地 ZIP 覆盖旧版时，可能出现 `Host could not install or update the extension`。该提示也可能有其他原因。如果日志显示 `Extension installation changed`，先保存需要的恢复上下文和安装包，再卸载旧插件并重新导入。v0.6.1 增加市场图片和双语说明，运行逻辑与 v0.6.0 一致。
+**旧版升级**　先在「已安装」核对版本。CodexHost 0.59.0 导入本地 ZIP 覆盖旧版时，可能出现 `Host could not install or update the extension`。该提示也可能有其他原因。如果日志显示 `Extension installation changed`，先保存需要的恢复上下文和安装包，再卸载旧插件并重新导入。从 v0.6.1 升级到 v0.8.0 后，插件新增本机只读后端，用于在打开诊断抽屉时显示对应 Codex 会话的系统注入记录。
 
 ## 从发现异常到继续工作
 
@@ -24,7 +24,7 @@
 
 ### 侧栏 → 运行监控
 
-点「待处理」找出需要审批或回答的问题，点「异常」查看断线、交互失败或 Agent 不可用的会话。点任意一行进入原会话。
+点「待处理」找出需要审批或回答的问题，点「异常」查看断线、交互失败或 Agent 不可用的会话。点任意一行进入原会话并自动打开运行诊断。标有「AI 勿读」的会话不打开诊断。
 
 - 可搜索标题、Agent 和目录，或按工作目录、Agent 和运行时长组合筛选。计数随筛选条件变化，点状态切换列表。首屏最多 40 条，点「显示更多」继续查看。
 - 「全部会话」含未运行会话，所以总数可能大于其余三项之和。未运行不代表已完成。只在宿主提供未结束轮次的开始时间时显示运行时长，缺少开始时间的会话不会计入时长筛选。
@@ -54,10 +54,15 @@
 
 打开一条已有会话，在输入框下方点击脉搏图标。如果待回答的问题遮住输入框，入口移至会话标题栏。点击异常次数可筛选异常返回，按 Esc 或点右上角关闭。工具编号仅在当前轮次内有效，调用和返回使用相同编号。
 
-抽屉展示最近一轮的宿主连接、运行时长、最后活动、工具异常、重试记录和倒序时间线。默认展示最近 40 条事件，可继续展开。复制诊断摘要会包含这轮全部已识别事件，不受筛选或分页影响。摘要只含预设类别、状态、事件序号与时间，不含原始消息、工具参数、命令、路径和错误文本。
+抽屉展示最近一轮的宿主连接、运行时长、最后活动、工具异常、重试记录和倒序时间线。默认展示最近 40 条事件，可查看更早记录。
+
+- 按颜色和名称筛选系统注入、用户输入、工具调用、AI 输出或运行事件。「系统注入」始终可选。点进去可查看本机记录的基础指令、开发者指令、项目规则、环境信息和本轮运行配置。标有「会话开始时」的内容只代表初始记录，不代表每轮重新注入。终端状态通知按轮合并。服务端未公开的提示词无法查看。
+- 有详情的节点默认收起。点击可独立展开或收起，点「全部展开」或「全部收起」作用于当前筛选的所有详情。同一轮刷新和切换筛选时保留展开选择。关闭抽屉或换轮后重置。
+- 点工具调用或返回都能核对输入和输出，进行中显示宿主提供的实时输出。正文预览常用 Markdown，终端命令、工作目录和输出分开展示，代码保留换行和缩进，长行在窄屏自动折行。多行代码带行号，JSON 参数和常用代码带基础语法高亮。长文本可继续展开，宿主图片可点开查看。预览不会自动加载外部图片。内容可能敏感，截图前请检查。
+- 复制诊断摘要会包含这轮全部已识别事件，不受筛选或分页影响。摘要只含预设类别、状态、事件序号与时间，不含原始消息、工具参数、命令、路径和错误文本。
 
 - 按宿主上报的状态展示等待处理、定时休眠、预计唤醒时间及倒计时。模型连续重试至少 3 次时提示检查网络和模型服务。身份验证、额度不足和限流仅按明确的错误码区分。
-- 同一轮内比较尚未结束的工具输出长度和末尾 512 字符的临时指纹。等长滚动也能更新最后活动时间。输出原文不保留，未上报、仅中间内容变化等情况仍可能漏检。
+- 同一轮内比较尚未结束的工具输出长度和末尾 512 字符的临时指纹。等长滚动也能更新最后活动时间。进度判断只保留长度与指纹，未上报、仅中间内容变化等情况仍可能漏检。
 - 页面待回答提示与宿主上报的执行状态分别展示。不同实例读取同一条会话，可能把仍在运行的任务报告为中断。请回原实例确认后再重试。缺少可信的结束时间时显示「—」。
 
 ### 查看现场与恢复任务
@@ -72,13 +77,14 @@
 
 - 运行监控只覆盖当前 Host 可见的会话。合并同源 session/list、codexhost/sessions/loaded/list 和会话树，按会话 ID 去重，排除已知的空白、草稿、隐藏和归档项。仅对活跃会话补查 session/projections，跳过标题标记「AI 勿读」的会话。关闭主动提醒后，监控页不请求会话历史。分享面板截图前请检查会话名和目录。
 - 主动提醒与监控面板共用一次扫描，通常每 15 秒检查一次。面板关闭时优先查最近一页和已知活跃会话，约每分钟补查完整目录。宿主未及时上报的旧会话可能要到完整检查才会发现。打开监控面板、窗口恢复可见或网络恢复时重新完整检查。提醒设置读取失败时约每 10 秒重试。启用提醒时，按需通过 session/page 读取运行中会话的最近一轮。跳过已知的归档、隐藏、标记「AI 勿读」、计划休眠和已明确待处理的会话历史。只在内存中保留判断所需的状态、时间、工具编号与输出长度等信息，序号和轮次不变时复用结果。读取失败期间不据此判断任务卡住。
-- 单条会话的诊断抽屉使用 Web 扩展的当前会话接口及同源 session/projections、session/page，只分析该会话最近一轮。宿主响应可能包含原始会话内容，插件仅提取诊断字段，无独立后台进程，不落盘会话内容，不对外上传。
+- 单条会话的诊断抽屉使用 Web 扩展的当前会话接口及同源 session/projections、session/page，分析该会话最近一轮。打开 Codex 诊断抽屉时，插件的只读 Node 后端还会从 Host 本机的 `~/.codex/state_5.sqlite` 查找对应的非归档会话，核对标题、会话 ID 与轮次后，从 `~/.codex/sessions` 中对应的日志提取会话开头和本轮的上下文。不会遍历其他会话，不回传推理记录或工具原文。全局监控和提醒不调用此后端。详情仅在抽屉打开期间保留，按需从同一宿主读取图片和长工具结果，不另存会话内容，不向第三方上传。
+- 仅支持本地默认 Codex 目录及可识别的索引和日志格式。轮次优先按原生 ID 匹配，缺失时按唯一的开始秒匹配。不能核对时仍展示宿主事件并在「系统注入」说明。单次最多补充 160 条、约 900 KB 文字，超出时提示部分可用。分享截图前请检查敏感信息。
 - 抽屉可见并运行中时每 5 秒检查一次，序号不变时复用已提取事件。失败后间隔 10 秒再读。关闭或隐藏页面后停止轮询。手动刷新强制重新读取。
 - 时间来自宿主，历史回放可能共用时间戳。最后活动不包括重试。普通运行超过 90 秒、一般工具超过 3 分钟、终端命令超过 10 分钟没有新活动时给出提示。阈值仅触发提醒，不判断任务卡死。等待审批、重试、工具异常等取决于宿主是否提供对应事件。0 条重试记录不能排除 Agent 内部重试。
 - 连接状态只反映宿主上报的连接，不代表模型、代理、账号或进程健康。完成表示该轮结束，交付物仍需另行验收。插件不会重发、停止或修复任务。
 - 独立 CodexHost 客户端 0.59.0 在应用窗口里加载本机 Web 服务，所以这两个入口共用同一份插件。清单中的 desktop 专指官方 Codex Desktop 注入，本包不含该入口。Web 同源接口随宿主版本变化，读不到数据时显示提示。
 
-在 CodexHost 0.59.0 隔离 Web 实例验证了 ZIP 导入和详情展示。截图使用无头 WebKit 和客户端初始化脚本。未在原生客户端窗口实测系统通知或文件选择器。
+v0.8.0 在 CodexHost 0.61.0 隔离 Web 实例验证了 ZIP 导入、会话跳转和详情展开。截图使用无头 WebKit 和客户端初始化脚本。未在原生客户端窗口实测系统通知或文件选择器。
 
 ## English
 
@@ -90,15 +96,15 @@ In the standalone CodexHost app or a browser, import the ZIP from Releases via P
 
 While the standalone app is in the background, disconnect, retry and inactivity alerts can use the existing authorized banner channel. The Host handles native approval and question notifications. Banner text omits titles and content. The session ID supports navigation. No system settings are changed. Hidden browser tabs pause checks. Alerts cannot run after the app is closed, and a suspended app may delay them.
 
-Open **Run Monitor** in the sidebar. Select Waiting for approvals or questions, or Issues for reported failures. Search by title, folder or agent and combine filters with a minimum duration. Sessions includes inactive entries. Only open turns with a reported start time qualify for duration filters. Open a row to return to the conversation.
+Open **Run Monitor** in the sidebar. Select Waiting for approvals or questions, or Issues for reported failures. Search by title, folder or agent and combine filters with a minimum duration. Sessions includes inactive entries. Only open turns with a reported start time qualify for duration filters. A row opens its conversation and diagnostic drawer. Restricted sessions skip diagnostics.
 
 The panel reads the current Host’s catalog, loaded sessions and thread tree. It requests additional projections for active sessions only and shares its scan with alerts. Only when alerts are enabled does the scanner request the latest turn of running sessions. It skips known restricted titles and reuses summaries when the sequence and turn are unchanged. While visible it refreshes about every 15 seconds and on tree changes. Failed refreshes preserve the last snapshot with a warning. Screenshots may reveal titles and folders.
 
-Click the pulse icon in the composer dock of an existing conversation. Select the tool issue count to filter events. Escape closes the drawer. Copy includes all recognized events in the latest turn, independent of the current filter.
+Click the pulse icon in the composer dock of an existing conversation. Filter by system context, user input, tools, AI output or run events. System context stays visible, even when no records are available. It distinguishes session-start instructions, project rules and environment from current-turn configuration, developer messages and grouped terminal notices. Undisclosed server prompts cannot be shown. Details start collapsed. Expand several entries independently or toggle all matching entries. Selections survive refresh and filter changes within the turn and reset on close or a new turn. Both tool entries show inputs and available results. Markdown and formatted JSON support code previews with basic syntax highlighting. Shell commands, working directories and console output appear separately. Long lines wrap without losing indentation. Remote images are not fetched. Inspect sensitive text before sharing. Select the tool issue count to filter events. Escape closes the drawer. Copy includes all recognized events in the latest turn, independent of the current filter.
 
-If a question replaces the composer, the pulse icon moves to the conversation header. The drawer distinguishes scheduled waits, user interaction and retries. It compares output lengths and ephemeral tail fingerprints for pending tools, without storing their contents. A rolling or truncated buffer may hide progress. Reminders appear after 90 seconds for general activity, three minutes for tools and ten minutes for shell commands. Check the originating instance before retrying an interrupted turn.
+If a question replaces the composer, the pulse icon moves to the conversation header. The drawer distinguishes scheduled waits, user interaction and retries. Progress detection compares output lengths and ephemeral tail fingerprints for pending tools. A rolling or truncated buffer may hide progress. Reminders appear after 90 seconds for general activity, three minutes for tools and ten minutes for shell commands. Check the originating instance before retrying an interrupted turn.
 
-The standalone app loads the same local Web UI. This package does not inject into official Codex Desktop. The diagnostic drawer reads the active session and same-origin projection and history endpoints. While visible it checks a running turn every five seconds and retries failed reads after ten seconds. No separate backend, stored message content, external upload or task actions. Diagnostic reports omit message text, raw errors, commands, paths and arguments. Replay times may repeat. Missing events do not prove inactivity, successful delivery or model availability. Tested on Web 0.59.0 and in isolated Playwright WebKit with the macOS shell initialization script. The native window and system file picker were not tested.
+The standalone app loads the same local Web UI. This package does not inject into official Codex Desktop. The diagnostic drawer reads the active session and same-origin projection and history endpoints. While visible it checks a running turn every five seconds and retries failed reads after ten seconds. Details stay in memory while the drawer is open. Images and longer results load on demand from the Host. For local Codex sessions, a read-only Node backend checks the title, ID and turn in the default ~/.codex index and the matching log. It extracts initial and current-turn context only when inspecting a session. If the native turn ID is absent, the start second must match uniquely. The monitor and alerts never call this backend. No persistent message storage, third-party uploads or task actions. Diagnostic reports omit message text, raw errors, commands, paths and arguments. Replay times may repeat. Missing events do not prove inactivity, successful delivery or model availability. The v0.8.0 drawer was tested on isolated Web 0.61.0 in Chromium and WebKit. The native window and system file picker were not tested.
 
 ## 本地测试与打包 / Local checks and packaging
 
@@ -107,7 +113,7 @@ node --test tests/*.mjs
 sh package.sh
 ```
 
-安装包 / Archive `releases/agent-doctor-v0.6.1.zip`
+安装包 / Archive `releases/agent-doctor-v0.8.0.zip`
 
 反馈问题时请提供宿主版本、插件版本、操作步骤和脱敏后的诊断摘要。请勿公开真实会话、目录、密钥或未经检查的恢复上下文。
 

@@ -1,5 +1,4 @@
-// Only predefined tokens and timestamps may leave this module. Tool arguments,
-// message bodies, identifiers and raw errors never enter the view or clipboard.
+// Keep summaries independent of the drawer's optional message previews.
 const categories = new Map([
   ["bash", "shell"],
   ["shell", "shell"],
@@ -27,6 +26,8 @@ const endStates = new Map([
 const kinds = new Map([
   ["turn/start", "start"],
   ["user/message", "input"],
+  ["system/message", "system"],
+  ["developer/message", "system"],
   ["llm/retry", "retry"],
   ["llm/retry-started", "retrying"],
   ["compaction/start", "compact"],
@@ -42,6 +43,10 @@ function failure(code) {
   if (/^(401|unauthorized|authentication_error)$/i.test(code)) return "auth";
   if (/^(insufficient_quota|quota_exceeded)$/i.test(code)) return "quota";
   return "failed";
+}
+
+export function injected(data) {
+  return data.source?.kind != null && data.source.kind !== "user";
 }
 
 export function summarize(records) {
@@ -65,10 +70,15 @@ export function summarize(records) {
     let kind = kinds.get(type),
       tool,
       number;
+    if (type === "user/message" && injected(d)) kind = "system";
     if (type === "assistant/message") {
       if (
-        !d.message?.content?.some(
-          (block) => block.type === "text" || block.type === "image",
+        typeof d.message?.content !== "string" &&
+        !(
+          Array.isArray(d.message?.content) &&
+          d.message.content.some(
+            (block) => block?.type === "text" || block?.type === "image",
+          )
         )
       )
         continue;
@@ -103,7 +113,7 @@ export function summarize(records) {
       consecutiveRetries++;
     } else if (kind !== "retrying") consecutiveRetries = 0;
     if (kind !== "retry" && kind !== "retrying" && at) last = at;
-    rows.push({ kind, at, tool, number });
+    rows.push({ kind, at, tool, number, seq: event.seq });
     if (end) break;
   }
   const lastSuccess = rows.findLast((r) => r.kind === "returned" && r.number);
