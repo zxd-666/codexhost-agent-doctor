@@ -8,6 +8,31 @@ export function category(row) {
     : "activity";
 }
 
+export function eventText(row, t) {
+  return [
+    t(row.native ?? row.kind) +
+      (row.instruction ? " #" + row.instruction : "") +
+      (row.count ? " (" + row.count + ")" : ""),
+    row.initial && t("initial"),
+    row.tool && t(row.tool) + (row.number ? " #" + row.number : ""),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function outputReference(detail, index, sessionId, turn) {
+  const ref =
+    Array.isArray(detail.previews) &&
+    detail.previews.find((p) => p?.reference?.part === index)?.reference;
+  if (
+    ref &&
+    ref.sessionId === sessionId &&
+    ref.seq === detail.resultSeq &&
+    ref.turn === turn
+  )
+    return ref;
+}
+
 function blocks(value) {
   if (typeof value === "string") return [{ type: "text", text: value }];
   if (!Array.isArray(value)) return [];

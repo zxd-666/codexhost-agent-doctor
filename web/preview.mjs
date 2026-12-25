@@ -1,5 +1,5 @@
 import { codeBlock, shellInput } from "./code.mjs";
-import { formatted } from "./details.mjs";
+import { formatted, outputReference } from "./details.mjs";
 import { markdown } from "./markdown.mjs";
 import { read } from "./source.mjs";
 
@@ -98,15 +98,8 @@ export function preview(row, data, sessionId, signal, t) {
     for (const [index, b] of blocks.entries()) {
       if (b.type === "image") image(b);
       else if (b.text.trim()) {
-        const ref =
-          Array.isArray(detail.previews) &&
-          detail.previews.find((p) => p?.reference?.part === index)?.reference;
-        if (
-          ref &&
-          ref.sessionId === sessionId &&
-          ref.seq === detail.resultSeq &&
-          ref.turn === data.turn
-        ) {
+        const ref = outputReference(detail, index, sessionId, data.turn);
+        if (ref) {
           const first = render(b.text, outputLanguage);
           root.append(first);
           action("full", async () => {

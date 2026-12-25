@@ -10,7 +10,12 @@ const kinds = new Set([
   "terminalNotice",
 ]);
 
-export function mergeContext(data, details, result) {
+export function mergeContext(
+  data,
+  details,
+  result,
+  { groupNotices = true } = {},
+) {
   const rows = [...data.rows],
     view = new Map(details);
   const seen = new Set(
@@ -45,7 +50,7 @@ export function mergeContext(data, details, result) {
       !e.text.trim()
     )
       continue;
-    if (e.kind === "terminalNotice") {
+    if (groupNotices && e.kind === "terminalNotice") {
       notes.push(e);
       continue;
     }

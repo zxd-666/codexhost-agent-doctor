@@ -1,4 +1,5 @@
-import { category } from "./details.mjs";
+import { timelineFile } from "./export.mjs";
+import { category, eventText } from "./details.mjs";
 import { preview } from "./preview.mjs";
 import { recoveryDesk } from "./recovery.mjs";
 import { createFeed } from "./feed.mjs";
@@ -134,16 +135,61 @@ function createDrawer(api, container, session, t, recovery) {
       .filter(Boolean)
       .join(" · ");
   }
-  function eventText(row) {
-    return [
-      t(row.native ?? row.kind) +
-        (row.instruction ? " #" + row.instruction : "") +
-        (row.count ? " (" + row.count + ")" : ""),
-      row.initial && t("initial"),
-      row.tool && t(row.tool) + (row.number ? " #" + row.number : ""),
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  const download = button("download", null, exportAll);
+  const exportStatus = el("span", "export-status");
+  exportStatus.setAttribute("role", "status");
+  download.innerHTML =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
+  download.title = t("exportTimeline");
+  download.setAttribute("aria-label", download.title);
+  let exporting, urlTimer, downloadUrl;
+  function revoke() {
+    clearTimeout(urlTimer);
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = undefined;
+  }
+  async function exportAll() {
+    if (exporting || !visible) return;
+    const job = (exporting = new AbortController());
+    download.disabled = true;
+    exportStatus.textContent = t("exporting");
+    try {
+      const { blob, name } = await timelineFile({
+        sessionId: session.id,
+        t,
+        signal: job.signal,
+        invoke: (method, params) => api.backend.invoke(method, params),
+      });
+      const active = api.session.getActive();
+      if (
+        job.signal.aborted ||
+        !dialog.open ||
+        active?.id !== session.id ||
+        /AI\s*勿读/i.test(active.title)
+      )
+        return;
+      revoke();
+      downloadUrl = URL.createObjectURL(blob);
+      const link = el("a");
+      link.href = downloadUrl;
+      link.download = name;
+      link.hidden = true;
+      dialog.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+      }
+      urlTimer = setTimeout(revoke, 60000);
+      exportStatus.textContent = "";
+    } catch {
+      if (!job.signal.aborted) exportStatus.textContent = t("exportFailed");
+    } finally {
+      if (job === exporting) {
+        exporting = undefined;
+        download.disabled = false;
+      }
+    }
   }
   function report() {
     const d = snapshot;
@@ -176,7 +222,7 @@ function createDrawer(api, container, session, t, recovery) {
       t("timeline") + " · " + t("localTime") + " · " + t("order"),
       ...d.rows
         .filter((row) => !row.native)
-        .map((row) => clock(row.at) + "  " + eventText(row)),
+        .map((row) => clock(row.at) + "  " + eventText(row, t)),
     ]
       .filter(Boolean)
       .join("\n");
@@ -281,7 +327,8 @@ function createDrawer(api, container, session, t, recovery) {
         el("strong", null, t("timeline")),
         el("span", "muted", t("order")),
       );
-      body.append(header);
+      header.append(download);
+      body.append(header, exportStatus);
       if (d.rows.some((r, i) => r.at && r.at === d.rows[i + 1]?.at))
         body.append(el("p", "note", t("noClock")));
       const categories = el("div", "categories");
@@ -350,7 +397,9 @@ function createDrawer(api, container, session, t, recovery) {
       }
       if (available.length) {
         updateToggle();
-        header.append(expand, collapse);
+        const toggles = el("div", "toggles");
+        toggles.append(expand, collapse);
+        header.append(toggles);
       }
       // Keep expanded rows reachable across filters and incoming events.
       const lastOpen = rows.findLastIndex((r) => expanded.has(r.seq));
@@ -375,7 +424,7 @@ function createDrawer(api, container, session, t, recovery) {
               updateToggle();
             })
           : el("div", "line");
-        line.append(time, el("i", "dot"), el("span", null, eventText(row)));
+        line.append(time, el("i", "dot"), el("span", null, eventText(row, t)));
         item.append(line);
         function updateRow() {
           const open = expanded.has(row.seq);
@@ -408,7 +457,7 @@ function createDrawer(api, container, session, t, recovery) {
         : focused?.classList.contains("ad-toggle")
           ? body.querySelector(".ad-toggle:enabled")
           : null;
-    target?.focus({ preventScroll: true });
+    (focused === download ? download : target)?.focus({ preventScroll: true });
     copy.disabled = false;
     restore.disabled = !d.rows.length && !recovery.has(session.id);
     checked.textContent = t("checked") + " " + clock(updated);
@@ -505,6 +554,11 @@ function createDrawer(api, container, session, t, recovery) {
   }
   function stop() {
     visible = false;
+    exporting?.abort();
+    exporting = undefined;
+    download.disabled = false;
+    exportStatus.textContent = "";
+    revoke();
     previews?.abort();
     controller?.abort();
     read = snapshot = live = elapsed = notice = undefined;

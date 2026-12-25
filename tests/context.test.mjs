@@ -302,3 +302,23 @@ test("Never invoke the native reader during scans, for unavailable timestamps or
   await read(true, undefined, false, projection);
   assert.equal(calls, 1);
 });
+
+test("Batch export only returns unambiguous turns and IPC-safe values", async () => {
+  const batch = await extract(log, { sessionId, starts: [1000, 2000] });
+  assert.deepEqual(JSON.parse(JSON.stringify(batch)), batch);
+  assert.deepEqual(batch.matched, [1, 2]);
+  assert.equal(
+    batch.entries.filter((e) => e.kind === "baseInstructions").length,
+    1,
+  );
+  assert.equal(batch.entries.find((e) => e.text === "startup").second, 1);
+  assert.equal(batch.entries.find((e) => e.text === "added").second, 2);
+  const ambiguous = await extract([...log, start("other", 2)], {
+    sessionId,
+    starts: [1000, 2000],
+  });
+  assert.deepEqual(ambiguous.matched, [1]);
+  assert(!ambiguous.entries.some((e) => e.second === 2));
+  const second = await extract(log, { sessionId, starts: [2000] });
+  assert(!second.entries.some((e) => e.text === "startup"));
+});

@@ -137,10 +137,15 @@ function projectBlocks(parts) {
 
 // A session's opening context is historical. Never label it as re-injected
 // on each turn. Do not project responses, hidden reasoning, or tool payloads.
-export async function extract(source, { sessionId, start, turnId }) {
+export async function extract(source, { sessionId, start, turnId, starts }) {
   const entries = [];
+  // A session export matches several turns in one pass over the local log.
+  // Do not repeat the opening context on each page, or guess on tied clocks.
+  const requested =
+    starts && new Map(starts.map((s) => [Math.floor(s / 1000), 0]));
   let seenMeta = false,
     turn,
+    second,
     lastConfiguration,
     opening = true,
     beforeInput = true,
@@ -151,12 +156,13 @@ export async function extract(source, { sessionId, start, turnId }) {
   function add(kind, at, text, initial = false, before = false) {
     if (!text || !Number.isFinite(at)) return;
     const bytes = Buffer.byteLength(JSON.stringify(text));
-    if (entries.length >= 160 || bytes > remaining) {
+    if (entries.length >= (requested ? 2000 : 160) || bytes > remaining) {
       partial = true;
       return;
     }
     remaining -= bytes;
     entries.push({ kind, at, text, initial, beforeInput: before });
+    if (requested && second !== undefined) entries.at(-1).second = second;
   }
   for await (const { type, timestamp, payload: p } of source) {
     const at = Date.parse(timestamp);
@@ -173,16 +179,22 @@ export async function extract(source, { sessionId, start, turnId }) {
       if (turn) opening = false;
       turn = p.turn_id;
       beforeInput = true;
-      const second = Number.isSafeInteger(p.started_at)
+      lastConfiguration = undefined;
+      second = Number.isSafeInteger(p.started_at)
         ? p.started_at
         : Math.floor(at / 1000);
       match =
         !!turn &&
-        (turnId ? turn === turnId : second === Math.floor(start / 1000));
+        (requested
+          ? requested.has(second)
+          : turnId
+            ? turn === turnId
+            : second === Math.floor(start / 1000));
+      if (match && requested) requested.set(second, requested.get(second) + 1);
       if (match) hits++;
       continue;
     }
-    if (!turn || (!match && !(opening && beforeInput))) continue;
+    if (!turn || (!match && (requested || !(opening && beforeInput)))) continue;
     if (p?.turn_id && p.turn_id !== turn) continue;
     if (type === "oversized") {
       if (p.role === "user") beforeInput = false;
@@ -233,21 +245,40 @@ export async function extract(source, { sessionId, start, turnId }) {
       add(kind, at, text, !match, beforeInput);
     }
   }
+  if (requested) {
+    const matched = [...requested].filter(([, n]) => n === 1).map(([s]) => s);
+    if (!matched.length) return failure("unmatched");
+    return {
+      status: partial ? "partial" : "ok",
+      matched,
+      entries: entries.filter(
+        (e) => e.second === undefined || requested.get(e.second) === 1,
+      ),
+    };
+  }
   if (hits !== 1) return failure("unmatched");
   return { status: partial ? "partial" : "ok", entries };
 }
 
 export async function readContext(params, home = join(homedir(), ".codex")) {
+  const batch = Array.isArray(params?.starts);
+  const validTime = (n) => Number.isSafeInteger(n) && n > 0;
   if (
     !params ||
     typeof params.sessionId !== "string" ||
     !uuid.test(params.sessionId) ||
-    !Number.isSafeInteger(params.start) ||
-    params.start <= 0 ||
+    (batch
+      ? params.starts.length < 1 ||
+        params.starts.length > 256 ||
+        !params.starts.every(validTime)
+      : !validTime(params.start)) ||
     (params.turnId != null &&
       (typeof params.turnId !== "string" || !uuid.test(params.turnId))) ||
     Object.keys(params).some(
-      (k) => !["sessionId", "start", "turnId"].includes(k),
+      (k) =>
+        !(
+          batch ? ["sessionId", "starts"] : ["sessionId", "start", "turnId"]
+        ).includes(k),
     )
   )
     return failure("unavailable");
